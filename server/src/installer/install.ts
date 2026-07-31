@@ -84,11 +84,14 @@ export async function installAddon(projectPath: string, options: InstallOptions 
         };
       }
 
-      if (comparison === 0) {
+      // --force overrides the equal-version skip: during fork/addon development
+      // the version string can be unchanged while the addon CONTENT changed, and
+      // a silent skip here leaves the project running stale addon code.
+      if (comparison === 0 && !options.force) {
         return {
           success: true,
           skipped: true,
-          message: `Addon is already up to date (version ${previousVersion})`,
+          message: `Addon is already up to date (version ${previousVersion}). Use --force to reinstall anyway.`,
           installedVersion: previousVersion,
           previousVersion,
         };
