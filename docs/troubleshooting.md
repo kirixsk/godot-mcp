@@ -23,6 +23,8 @@ A Godot editor bridge serves a **single** godot-mcp connection. This matters onc
 
 So if a tool call reports that another client holds the connection, retry it shortly.
 
+If a call fails with `RESERVED`, another agent is running a game. Wait until it stops the game, or stop it yourself in the editor. A reservation left behind lapses after 120 seconds.
+
 ## Port conflicts and overrides
 
 If port `6550` is taken on your machine (or you run multiple Godot projects side by side):

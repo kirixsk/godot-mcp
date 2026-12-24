@@ -111,6 +111,10 @@ export class GodotConnection extends EventEmitter {
   private restartGraceUntil = 0;
   private connectNotBefore = 0;
   private reportedMismatch: string | null = null;
+  // Tells the addon which agent is calling, across reconnects.
+  private readonly clientId = crypto.randomUUID();
+  /** Shown to other agents while this one has the editor reserved. */
+  clientLabel = 'a godot-mcp client';
 
   constructor(options: GodotConnectionOptions = {}) {
     super();
@@ -516,6 +520,8 @@ export class GodotConnection extends EventEmitter {
   private async performHandshake(): Promise<void> {
     const request = createRequest('mcp_handshake', {
       server_version: this.serverVersion,
+      client_id: this.clientId,
+      client_label: this.clientLabel,
     });
 
     return new Promise((resolve, reject) => {
