@@ -20,6 +20,7 @@ class FakeBridge {
   accepted = 0;
   rejected = 0;
   commands: string[] = [];
+  clientIds: unknown[] = [];
   answer: (command: string) => { delayMs?: number; drop?: boolean } = () => ({});
 
   constructor(readonly wss: WebSocketServer) {
@@ -35,8 +36,9 @@ class FakeBridge {
         if (this.holder === socket) this.holder = null;
       });
       socket.on('message', async (raw) => {
-        const msg = JSON.parse(raw.toString()) as { id: string; command: string };
+        const msg = JSON.parse(raw.toString()) as { id: string; command: string; params?: Record<string, unknown> };
         if (msg.command !== 'mcp_handshake') this.commands.push(msg.command);
+        else this.clientIds.push(msg.params?.client_id);
         const { delayMs = 0, drop = false } = msg.command === 'mcp_handshake' ? {} : this.answer(msg.command);
         if (drop) return socket.terminate();
         if (delayMs) await sleep(delayMs);
@@ -184,6 +186,20 @@ describe('on-demand connection', () => {
     await sleep(300);
     expect(bridge.commands).toEqual(['risky']);
     await expect(c.sendCommand('next')).resolves.toEqual({ command: 'next' });
+  });
+
+  it('keeps its client id across connections, so the addon knows who holds a playtest', async () => {
+    const bridge = await bridgeUp();
+    const first = client(bridge.port, { idleReleaseMs: 30 });
+    const second = client(bridge.port, { idleReleaseMs: 30 });
+    for (const c of [first, first, second]) {
+      await c.sendCommand('a');
+      await vi.waitFor(() => expect(bridge.holder).toBeNull());
+    }
+    const [a, b, other] = bridge.clientIds;
+    expect(a).toBeTruthy();
+    expect(b).toBe(a);
+    expect(other).not.toBe(a);
   });
 
   it('reports an addon version mismatch once, not on every connection', async () => {

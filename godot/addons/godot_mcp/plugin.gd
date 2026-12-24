@@ -5,6 +5,7 @@ const WebSocketServer := preload("res://addons/godot_mcp/websocket_server.gd")
 const CommandRouter := preload("res://addons/godot_mcp/command_router.gd")
 const StatusPanel := preload("res://addons/godot_mcp/ui/status_panel.tscn")
 const MCPDebuggerPlugin := preload("res://addons/godot_mcp/core/mcp_debugger_plugin.gd")
+const Reservation := preload("res://addons/godot_mcp/core/mcp_reservation.gd")
 
 const GAME_BRIDGE_AUTOLOAD := "MCPGameBridge"
 const GAME_BRIDGE_PATH := "res://addons/godot_mcp/game_bridge/mcp_game_bridge.gd"
@@ -29,6 +30,10 @@ var _command_router: CommandRouter
 var _status_panel: Control
 var _debugger_plugin: MCPDebuggerPlugin
 var _restart_timer: Timer
+var _reservation := Reservation.new()
+var _client_id := Reservation.LEGACY_ID
+var _client_label := Reservation.LEGACY_LABEL
+var _last_served_id := ""
 
 var _current_bind_address := MCPConstants.LOCALHOST_BIND_ADDRESS
 var _current_bind_mode: MCPEnums.BindMode = MCPEnums.BindMode.LOCALHOST
@@ -279,25 +284,47 @@ func get_debugger_plugin() -> MCPDebuggerPlugin:
 
 
 func _on_command_received(id: String, command: String, params: Dictionary) -> void:
-	var response = await _command_router.handle_command(command, params)
+	if command == "mcp_handshake":
+		_identify_client(params)
+	# The connection can change hands while a command runs, so remember who sent it.
+	var client_id := _client_id
+	var client_label := _client_label
+	var blocked := _reservation.blocked_reason(
+		client_id, command, EditorInterface.is_playing_scene(), Time.get_ticks_msec())
+	var response: Dictionary
+	if blocked.is_empty():
+		response = await _command_router.handle_command(command, params)
+		_reservation.note_command(
+			client_id, client_label, command, response.get("status") == "success", Time.get_ticks_msec())
+	else:
+		response = MCPUtils.error("RESERVED", blocked)
 	response["id"] = id
 	_websocket_server.send_response(response)
 
 
+func _identify_client(params: Dictionary) -> void:
+	_client_id = str(params.get("client_id", Reservation.LEGACY_ID))
+	_client_label = str(params.get("client_label", Reservation.LEGACY_LABEL))
+	# Clients reconnect for every burst of commands; log only a change of client.
+	if _client_id != _last_served_id:
+		_last_served_id = _client_id
+		MCPLog.info("Serving %s" % _client_label)
+
+
 func _on_client_connected() -> void:
+	_client_id = Reservation.LEGACY_ID
+	_client_label = Reservation.LEGACY_LABEL
 	var host_info := ""
 	if _websocket_server.get_connected_host():
 		host_info = " from %s:%d" % [_websocket_server.get_connected_host(), _websocket_server.get_connected_port()]
 	var bind_info := "(%s: %s:%d)" % [MCPEnums.get_mode_name(_current_bind_mode), _current_bind_address, _get_listen_port()]
 	_update_status("Connected%s %s" % [host_info, bind_info])
-	MCPLog.info("Client connected%s %s" % [host_info, bind_info])
 
 
 func _on_client_disconnected() -> void:
 	_update_status("Disconnected")
 	if _status_panel and _status_panel.has_method("clear_server_version"):
 		_status_panel.clear_server_version()
-	MCPLog.info("Client disconnected")
 
 
 func _update_status(status: String) -> void:

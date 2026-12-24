@@ -40,6 +40,14 @@ The editor bridge serves a single client. When a second client connects while on
 
 This logic lives in `godot/addons/godot_mcp/websocket_server.gd`.
 
+### Playtest reservation
+
+Taking turns would let one agent stop or steer the game another is testing. A successful `godot_editor_edit run` therefore reserves the editor for that client (`core/mcp_reservation.gd`):
+
+- Other clients get a `RESERVED` error naming the holder. They can still read editor and project data.
+- The reservation ends when the game stops, or 120 seconds after the holder's last command.
+- It covers MCP clients only. You can stop the game in the editor at any time.
+
 ## Deterministic game time
 
 `godot_editor_edit run frozen=true` boots the game with the clock frozen from frame 0, and `godot_game_time` owns the clock from there:

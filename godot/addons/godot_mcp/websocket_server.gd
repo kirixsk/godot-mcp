@@ -119,7 +119,8 @@ func _accept_connection() -> void:
 			# reject the newcomer with a clean close code instead of displacing
 			# it. This keeps a transient second client (e.g. a subagent that
 			# inherited the same MCP config) from bricking the active session.
-			MCPLog.warn("Rejecting new connection from %s:%d: another client is already connected" % [incoming.get_connected_host(), incoming.get_connected_port()])
+			# Not logged: clients taking turns retry until it is theirs, and a
+			# warning per attempt would bury real ones in get_log_messages.
 			_begin_reject(incoming)
 			return
 
@@ -136,8 +137,6 @@ func _accept_connection() -> void:
 	_connected_host = _peer.get_connected_host()
 	_connected_port = _peer.get_connected_port()
 	_last_activity_msec = Time.get_ticks_msec()
-
-	MCPLog.info("TCP connection received from %s:%d, awaiting WebSocket handshake..." % [_connected_host, _connected_port])
 
 
 func _begin_reject(incoming: StreamPeerTCP) -> void:
@@ -213,7 +212,6 @@ func _process_websocket() -> void:
 				_is_connected = true
 				_last_activity_msec = Time.get_ticks_msec()
 				client_connected.emit()
-				MCPLog.info("WebSocket handshake complete")
 
 			if _is_stale_connection():
 				MCPLog.warn("Closing stale connection (%s)" % _stale_reason)

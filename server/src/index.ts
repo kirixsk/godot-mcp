@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -15,7 +16,7 @@ import { GodotCommandError } from './utils/errors.js';
 import { logger } from './utils/logger.js';
 import { getServerVersion } from './version.js';
 import { checkBuildFreshness } from './utils/build-info.js';
-import { CheckoutAdvisor } from './utils/checkout.js';
+import { CheckoutAdvisor, getWorkspace } from './utils/checkout.js';
 
 function isReadOnlyMode(): boolean {
   const envValue = process.env.GODOT_MCP_READ_ONLY;
@@ -107,6 +108,11 @@ export async function main(deps: MainDeps = {}) {
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     return { tools: registry.getToolList() };
   });
+
+  server.oninitialized = () => {
+    const client = server.getClientVersion()?.name ?? 'an MCP client';
+    getGodotConnection().clientLabel = `${client} in ${basename(getWorkspace())} (pid ${process.pid})`;
+  };
 
   const checkoutAdvisor = new CheckoutAdvisor();
 
