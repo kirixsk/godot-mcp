@@ -49,6 +49,7 @@ export function createToolContext(mock: MockGodotConnection) {
   return {
     godot: {
       sendCommand: mock.sendCommand,
+      ensureConnected: async () => {},
       get godotVersion() {
         return mock.godotVersion;
       },

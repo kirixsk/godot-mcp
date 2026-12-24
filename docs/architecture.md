@@ -24,20 +24,29 @@ Three processes, three links:
 
 ## Connection lifecycle
 
-The server connects eagerly and assumes the editor may not be there yet:
+The server connects on demand. A tool call opens the connection, and 1 second without a command closes it (`GODOT_MCP_IDLE_RELEASE_MS`). A session that isn't using Godot therefore never keeps another one out. Editor and game state live in Godot, so a running or frozen game is unaffected.
 
-- **Reconnection** uses exponential backoff: 1s, 2s, 4s, 8s, 16s, then every 30s. You can start the server and the editor in either order.
-- **Heartbeats** go out every 30 seconds so the addon can tell a quiet-but-alive client from a dead one.
+- **Heartbeats** go out every 30 seconds during long commands so the addon can tell a quiet-but-alive client from a dead one.
+- **Commands are never resent.** If the connection drops mid-command, the call fails and the next one reconnects.
+- **Persistent mode** (`GODOT_MCP_IDLE_RELEASE_MS=0`) connects at startup, holds the connection, and reconnects with exponential backoff: 1s, 2s, 4s, 8s, 16s, then every 30s.
 
 ### One client at a time
 
 The editor bridge serves a single client. When a second client connects while one is active:
 
 - The newcomer is rejected with WebSocket close code `4001` ("another client is already connected") instead of displacing the incumbent — a subagent that inherited your MCP config can't hijack your session mid-edit.
-- Rejected clients retry with backoff and connect automatically once the slot frees up.
+- A rejected client retries inside the tool call for up to 20 seconds (`GODOT_MCP_ACQUIRE_TIMEOUT_MS`), which normally outlasts the other client's idle period. In persistent mode it retries in the background with backoff.
 - If the incumbent goes silent for **45 seconds** (no messages, no heartbeats) or its TCP connection drops, it's considered stale and the next client takes over. A crashed session never permanently wedges the bridge.
 
 This logic lives in `godot/addons/godot_mcp/websocket_server.gd`.
+
+### Playtest reservation
+
+Taking turns would let one agent stop or steer the game another is testing. A successful `godot_editor_edit run` therefore reserves the editor for that client (`core/mcp_reservation.gd`):
+
+- Other clients get a `RESERVED` error naming the holder. They can still read editor and project data.
+- The reservation ends when the game stops, or 120 seconds after the holder's last command.
+- It covers MCP clients only. You can stop the game in the editor at any time.
 
 ## Deterministic game time
 

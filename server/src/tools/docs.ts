@@ -37,7 +37,11 @@ const DocsSchema = z.discriminatedUnion('action', [
 
 type DocsArgs = z.infer<typeof DocsSchema>;
 
-function detectVersionFromGodot(ctx: ToolContext): DocsVersion | null {
+async function detectVersionFromGodot(ctx: ToolContext): Promise<DocsVersion | null> {
+  if (!ctx.godot.godotVersion) {
+    // Not connected yet. Ask the editor, but do not hold up a docs lookup for it.
+    await ctx.godot.ensureConnected(1000).catch(() => {});
+  }
   const godotVersion = ctx.godot.godotVersion;
   if (!godotVersion) return null;
 
@@ -153,7 +157,7 @@ export const docs = defineTool({
     'Fetch Godot Engine documentation. Use fetch_class for class references (e.g. CharacterBody2D), fetch_page for tutorials/guides. Auto-detects Godot version from editor connection. Returns clean markdown.',
   schema: DocsSchema,
   async execute(args: DocsArgs, ctx: ToolContext) {
-    const version = args.version ?? detectVersionFromGodot(ctx) ?? 'stable';
+    const version = args.version ?? await detectVersionFromGodot(ctx) ?? 'stable';
     let url: string;
 
     switch (args.action) {

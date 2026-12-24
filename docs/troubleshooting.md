@@ -17,10 +17,13 @@ Most "it doesn't work" reports come down to one of these:
 A Godot editor bridge serves a **single** godot-mcp connection. This matters once subagents or multiple terminals inherit the same MCP config.
 
 - If a second godot-mcp client connects while the first is active, it is **rejected** (WebSocket close code `4001`) rather than displacing the original — your session keeps working.
-- The rejected client retries automatically with backoff and connects as soon as the first client disconnects.
+- Servers connect only while a tool needs the editor, so a second client normally just waits a second or two for its turn.
+- A client that never lets go is holding a persistent connection: a version that connects at startup, or one with `GODOT_MCP_IDLE_RELEASE_MS=0`. Restart that session or change the setting.
 - A client that crashes without closing its socket doesn't block anyone for long: the addon considers a connection stale after **45 seconds** of silence (live clients heartbeat every 30 seconds) and lets the next client take over.
 
-So if a tool call reports that another client holds the connection: close the other session, or just wait — the takeover is automatic.
+So if a tool call reports that another client holds the connection, retry it shortly.
+
+If a call fails with `RESERVED`, another agent is running a game. Wait until it stops the game, or stop it yourself in the editor. A reservation left behind lapses after 120 seconds.
 
 ## Port conflicts and overrides
 
