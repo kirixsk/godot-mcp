@@ -111,6 +111,7 @@ Or add to your Copilot CLI settings file (`~/.config/github-copilot/mcp.json`):
 | `GODOT_PORT` | `6550` | WebSocket port for the Godot addon. |
 | `GODOT_MCP_IDLE_RELEASE_MS` | `1000` | The server connects to the editor when a tool needs it and disconnects after this long without a command, so several agents can take turns. `0` connects at startup and holds the connection. |
 | `GODOT_MCP_ACQUIRE_TIMEOUT_MS` | `20000` | How long a tool call waits for its turn while another client holds the editor connection. |
+| `GODOT_MCP_WORKSPACE` | `CLAUDE_PROJECT_DIR`, else the working directory | The folder the agent works in. The server warns when the open editor runs another git worktree or another project. |
 | `GODOT_MCP_USAGE_LOG` | on | Local usage telemetry: each tool call appends a JSON line (tool, action, success, duration) to `~/.godot-mcp/usage.log`. **Enabled by default** — set to `0` or `false` to disable. The log never leaves your machine. |
 | `GODOT_MCP_USAGE_LOG_MAX_SIZE` | `10485760` (10MB) | Size in bytes at which `usage.log` is rotated. |
 | `GODOT_MCP_VERBOSE` | off | Set to `1` to surface info/debug logs on stderr. Warnings and errors always print. |
