@@ -9,15 +9,24 @@ import {
 import { initializeConnection, getGodotConnection } from './connection/websocket.js';
 import { registry } from './core/registry.js';
 import { isStructuredResult } from './core/structured.js';
+import type { ToolResult } from './core/types.js';
 import { registerAllTools } from './tools/index.js';
 import { GodotCommandError } from './utils/errors.js';
 import { logger } from './utils/logger.js';
 import { getServerVersion } from './version.js';
 import { checkBuildFreshness } from './utils/build-info.js';
+import { CheckoutAdvisor } from './utils/checkout.js';
 
 function isReadOnlyMode(): boolean {
   const envValue = process.env.GODOT_MCP_READ_ONLY;
   return envValue === '1' || envValue?.toLowerCase() === 'true';
+}
+
+interface ToolResponse {
+  content: ToolResult[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+  [key: string]: unknown;
 }
 
 // Seams for tests. Production uses the real stdio transport and the real Godot
@@ -99,8 +108,24 @@ export async function main(deps: MainDeps = {}) {
     return { tools: registry.getToolList() };
   });
 
+  const checkoutAdvisor = new CheckoutAdvisor();
+
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
+    const response = await callTool(name, args);
+    const warning = checkoutAdvisor.take(name, args, getGodotConnection().projectPath);
+    if (!warning) return response;
+    return {
+      ...response,
+      content: [...response.content, { type: 'text' as const, text: warning }],
+      // Some clients show the model only the structured part.
+      ...(response.structuredContent
+        ? { structuredContent: { ...response.structuredContent, checkout_warning: warning } }
+        : {}),
+    };
+  });
+
+  async function callTool(name: string, args?: Record<string, unknown>): Promise<ToolResponse> {
     const godot = getGodotConnection();
 
     try {
@@ -140,7 +165,7 @@ export async function main(deps: MainDeps = {}) {
         isError: true,
       };
     }
-  });
+  }
 
   // Connect the MCP transport FIRST, before touching Godot. The tool list is
   // already registered above and does not depend on Godot being reachable, so
