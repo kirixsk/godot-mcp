@@ -24,7 +24,7 @@ Three processes, three links:
 
 ## Connection lifecycle
 
-The server connects on demand. A tool call opens the connection, and 3 seconds without a command closes it (`GODOT_MCP_IDLE_RELEASE_MS`). A session that isn't using Godot therefore never keeps another one out. Editor and game state live in Godot, so a running or frozen game is unaffected.
+The server connects on demand. A tool call opens the connection, and 1 second without a command closes it (`GODOT_MCP_IDLE_RELEASE_MS`). A session that isn't using Godot therefore never keeps another one out. Editor and game state live in Godot, so a running or frozen game is unaffected.
 
 - **Heartbeats** go out every 30 seconds during long commands so the addon can tell a quiet-but-alive client from a dead one.
 - **Commands are never resent.** If the connection drops mid-command, the call fails and the next one reconnects.

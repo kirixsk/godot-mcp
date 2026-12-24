@@ -20,7 +20,7 @@ const PONG_TIMEOUT_MS = 10000;
 
 // On-demand mode: the addon serves one client, so a server that holds the
 // bridge while its agent does something else locks every other agent out.
-const DEFAULT_IDLE_RELEASE_MS = 3000;
+const DEFAULT_IDLE_RELEASE_MS = 1000;
 const DEFAULT_ACQUIRE_TIMEOUT_MS = 20000;
 const ACQUIRE_RETRY_MIN_MS = 250;
 const ACQUIRE_RETRY_JITTER_MS = 250;
