@@ -73,7 +73,16 @@ export const project = defineTool({
         const build = checkBuildFreshness();
         const buildNote = build.stale ? `Server build is STALE: ${build.reason}` : null;
 
-        if (!godot.isConnected) {
+        let connectionError: string | null = null;
+        try {
+          await godot.ensureConnected();
+        } catch (error) {
+          connectionError = error instanceof Error ? error.message : String(error);
+        }
+
+        if (connectionError !== null) {
+          // Only a bridge nobody answers on can mean a missing addon.
+          const unreachable = godot.getDiagnostics().lastDisconnectReason !== 'rejected_another_client';
           return structured(
             {
               connected: false,
@@ -81,7 +90,10 @@ export const project = defineTool({
               server_build: build,
               recommendation: [
                 buildNote,
-                'Not connected to Godot. Ask user for their project path, then install with: npx @satelliteoflove/godot-mcp --install-addon <path>',
+                connectionError,
+                unreachable
+                  ? 'If the addon is not installed, ask the user for their project path, then install with: npx @satelliteoflove/godot-mcp --install-addon <path>'
+                  : null,
               ].filter(Boolean).join(' '),
             }
           );
