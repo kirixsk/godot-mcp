@@ -1,6 +1,7 @@
 # Plan: make the bridge usable with several agents
 
-Status: steps 1-3 in progress. Step 4 is deferred.
+Status (2026-12-24): steps 1-3 are built and tested against a real editor on a
+spare project. Rollout steps 2-4 are not done. Step 4 is deferred.
 
 ## Problem
 
@@ -27,8 +28,9 @@ them the last Godot call was a rejection.
 
 - Do not connect at startup. The first command opens the connection.
 - Close it after a short idle period with no command in flight
-  (`GODOT_MCP_IDLE_RELEASE_MS`, default 3000). Reconnecting to localhost is
-  cheap, and a waiting client gets in between two calls of the current one.
+  (`GODOT_MCP_IDLE_RELEASE_MS`, default 1000). Reconnecting to a local editor
+  took about 10 ms in testing, and a waiting client gets in between two calls of
+  the current one. (Planned as 3000; the wait it caused was not worth it.)
 - When another client holds the bridge, retry inside the call for up to 20 s
   (`GODOT_MCP_ACQUIRE_TIMEOUT_MS`), then fail with a clear message.
 - When nothing listens on the port, fail at once, except shortly after this
