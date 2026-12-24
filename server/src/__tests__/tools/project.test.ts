@@ -24,6 +24,29 @@ describe('project tool', () => {
     });
   });
 
+  describe('addon_status without a connection', () => {
+    async function statusWhen(lastDisconnectReason: string, message: string) {
+      const ctx = createToolContext(mock);
+      Object.assign(ctx.godot, {
+        ensureConnected: async () => { throw new Error(message); },
+        getDiagnostics: () => ({ lastDisconnectReason }),
+      });
+      return structuredOf(await project.execute({ action: 'addon_status' }, ctx));
+    }
+
+    it('does not advise an install when another client holds the bridge', async () => {
+      const data = await statusWhen('rejected_another_client', 'Another client is already connected');
+      expect(data.connected).toBe(false);
+      expect(data.recommendation).toContain('Another client is already connected');
+      expect(data.recommendation).not.toContain('--install-addon');
+    });
+
+    it('mentions the install when nothing answers', async () => {
+      const data = await statusWhen('connection_refused', 'Cannot reach Godot');
+      expect(data.recommendation).toContain('--install-addon');
+    });
+  });
+
   describe('check_stale (#245)', () => {
     it('queries get_project_staleness', async () => {
       mock.mockResponse({ stale: false });
