@@ -10,6 +10,26 @@ Give your AI assistant eyes and hands in the Godot editor — and a running game
 
 <!-- HERO PLACEHOLDER: short demo GIF goes here (agent running the game, stepping time, reading state). Use an absolute raw.githubusercontent.com URL so it also renders on npm. -->
 
+## About this fork
+
+A fork of [satelliteoflove/godot-mcp](https://github.com/satelliteoflove/godot-mcp) that lets several AI agents share one Godot editor:
+
+- **Agents take turns.** A server connects only while a tool needs the editor, so an idle session no longer locks the others out.
+- **Playtests are protected.** While one agent runs a game, others can't stop or steer it. They can still read editor and project data.
+- **Wrong checkouts are flagged.** An agent is warned when the open editor runs a different git worktree or project from its own.
+
+It isn't published to npm, so the `npx` commands below install the original. To use the fork, build it and install its addon with the Godot editor closed:
+
+```bash
+git clone https://github.com/kirixsk/godot-mcp.git
+cd godot-mcp/server
+npm ci
+npm run build
+node dist/cli.js --install-addon "<path to your Godot project>"
+```
+
+Then have your MCP client run `node <path to the clone>/server/dist/cli.js`.
+
 ## Why this one?
 
 There are a few Godot MCP servers out there, and most can open a scene and poke at nodes. This one is built around a harder problem: **letting an agent verify its own work.** Run the game, drive it like a player, observe what actually happened, and prove the change did what it claimed — without you ferrying screenshots and error logs back and forth.
