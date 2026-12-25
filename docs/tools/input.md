@@ -1,6 +1,6 @@
 # Input Tools
 
-Input injection for testing running games: named actions, joypad buttons, analog axes and stick vectors, raw keyboard keys with modifier combos, relative mouse-look, and text typing (no absolute cursor positioning)
+Input injection for testing running games: named actions, joypad buttons, analog axes and stick vectors, raw keyboard keys with modifier combos, relative mouse-look, mouse clicks and drags, and text typing
 
 ## Tools
 
@@ -10,7 +10,7 @@ Input injection for testing running games: named actions, joypad buttons, analog
 
 ## godot_input
 
-Inject input into a running Godot game for testing: named actions (with analog strength), joypad buttons, analog axes, stick vectors, raw keyboard keys (with modifier combos), and relative mouse-look. Use get_map to discover available input actions and their bindings, sequence to execute inputs with precise timing (optionally with an effect probe that proves the inputs changed game state), or type_text to type into UI elements. Note: relative mouse-look is supported (look: [dx, dy], for FPS-camera _input handlers); absolute cursor positioning is not (see docs/design/mouse-input-spike.md).
+Inject input into a running Godot game for testing: named actions (with analog strength), joypad buttons, analog axes, stick vectors, raw keyboard keys (with modifier combos), relative mouse-look, and mouse clicks, moves, scrolls and drags at a viewport position. Use get_map to discover available input actions and their bindings, sequence to execute inputs with precise timing (optionally with an effect probe that proves the inputs changed game state), type_text to type into UI elements, or mouse_click / mouse_move / mouse_scroll / mouse_drag to use the mouse.
 
 ### Actions
 
@@ -41,6 +41,54 @@ Type text into the focused UI element
 | `delay_ms` | integer | No | Delay between keystrokes in milliseconds (default 50) |
 | `submit` | boolean | No | Press Enter after typing to submit (for LineEdit text_submitted) |
 
+#### `mouse_click`
+
+Click at a viewport position. The game must not be frozen.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `x` | number | Yes | X in viewport pixels, as in Control global positions. A position read off a screenshot must be scaled: screenshots are usually narrower than the viewport, whose size every mouse action reports. |
+| `y` | number | Yes | Y in viewport pixels. |
+| `button` | `left`, `right`, `middle` | No | Mouse button (default left) |
+| `move_pointer` | boolean | No | Also move the real mouse pointer (default false). Needed only for game code that POLLS the cursor (get_mouse_position / get_global_mouse_position); UI controls and event.position work without it. It takes the pointer away from the person using this computer, so set it only when the result says the polled position did not match and the game reads it. |
+
+#### `mouse_move`
+
+Move the mouse to a viewport position without clicking, for hover states and tooltips.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `x` | number | Yes | X in viewport pixels, as in Control global positions. A position read off a screenshot must be scaled: screenshots are usually narrower than the viewport, whose size every mouse action reports. |
+| `y` | number | Yes | Y in viewport pixels. |
+| `move_pointer` | boolean | No | Also move the real mouse pointer (default false). Needed only for game code that POLLS the cursor (get_mouse_position / get_global_mouse_position); UI controls and event.position work without it. It takes the pointer away from the person using this computer, so set it only when the result says the polled position did not match and the game reads it. |
+
+#### `mouse_scroll`
+
+Turn the wheel at a viewport position.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `x` | number | Yes | X in viewport pixels, as in Control global positions. A position read off a screenshot must be scaled: screenshots are usually narrower than the viewport, whose size every mouse action reports. |
+| `y` | number | Yes | Y in viewport pixels. |
+| `direction` | `up`, `down` | No | Wheel direction (default down) |
+| `clicks` | integer | No | Wheel notches (default 1) |
+| `move_pointer` | boolean | No | Also move the real mouse pointer (default false). Needed only for game code that POLLS the cursor (get_mouse_position / get_global_mouse_position); UI controls and event.position work without it. It takes the pointer away from the person using this computer, so set it only when the result says the polled position did not match and the game reads it. |
+
+#### `mouse_drag`
+
+Press at (x, y), move to (to_x, to_y) with the button held, and release there.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `x` | number | Yes | X in viewport pixels, as in Control global positions. A position read off a screenshot must be scaled: screenshots are usually narrower than the viewport, whose size every mouse action reports. |
+| `y` | number | Yes | Y in viewport pixels. |
+| `to_x` | number | Yes | X where the button is released, in viewport pixels |
+| `to_y` | number | Yes | Y where the button is released, in viewport pixels |
+| `button` | `left`, `right`, `middle` | No | Mouse button (default left) |
+| `duration_ms` | integer | No | How long the drag takes (default 200) |
+| `steps` | integer | No | Motion events along the way (default 10) |
+| `move_pointer` | boolean | No | Also move the real mouse pointer (default false). Needed only for game code that POLLS the cursor (get_mouse_position / get_global_mouse_position); UI controls and event.position work without it. It takes the pointer away from the person using this computer, so set it only when the result says the polled position did not match and the game reads it. |
+
 ### Examples
 
 ```json
@@ -69,6 +117,8 @@ Type text into the focused UI element
   "text": "example"
 }
 ```
+
+*4 more actions available: `mouse_click`, `mouse_move`, `mouse_scroll`, `mouse_drag`*
 
 ---
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createMockGodot, createToolContext, MockGodotConnection } from '../helpers/mock-godot.js';
+import { GodotCommandError } from '../../utils/errors.js';
 import { input } from '../../tools/input.js';
 import { toInputSchema } from '../../core/schema.js';
 import { deriveTimeouts, INPUT_BUDGET_CAP_MS } from '../../connection/timeouts.js';
@@ -724,6 +725,46 @@ describe('input tool', () => {
       const violations: string[] = [];
       findDraft07TupleViolations(toInputSchema(input.schema), '$', violations);
       expect(violations).toEqual([]);
+    });
+  });
+
+  describe('mouse', () => {
+    const answer = { polled_position: [10, 20], polled_matches: true, viewport_size: [1280, 720] };
+
+    it('leaves the real pointer alone unless asked', async () => {
+      mock.mockResponse(answer);
+      const args = input.schema.parse({ action: 'mouse_click', x: 10, y: 20 });
+      const result = await input.execute(args, createToolContext(mock));
+      expect(mock.calls[0].command).toBe('mouse_input');
+      expect(mock.calls[0].params).toMatchObject({ kind: 'click', x: 10, y: 20, button: 'left', move_pointer: false });
+      expect(result).toBe('Clicked left at (10, 20) (viewport 1280x720).');
+    });
+
+    it('points to move_pointer when the polled cursor did not follow', async () => {
+      mock.mockResponse({ ...answer, polled_position: [500.4, 3], polled_matches: false });
+      const args = input.schema.parse({ action: 'mouse_move', x: 10, y: 20 });
+      const result = await input.execute(args, createToolContext(mock));
+      expect(result).toContain('still reads (500, 3)');
+      expect(result).toContain('move_pointer: true');
+    });
+
+    it('warns when moving the pointer had no effect', async () => {
+      mock.mockResponse({ ...answer, polled_matches: false });
+      const args = input.schema.parse({ action: 'mouse_scroll', x: 1, y: 2, move_pointer: true });
+      expect(await input.execute(args, createToolContext(mock))).toContain('WARNING');
+    });
+
+    it('gives a drag time to show every step', async () => {
+      mock.mockResponse(answer);
+      const args = input.schema.parse({ action: 'mouse_drag', x: 1, y: 2, to_x: 3, to_y: 4, duration_ms: 10_000, steps: 120 });
+      expect(await input.execute(args, createToolContext(mock))).toContain('Dragged left from (1, 2) to (3, 4)');
+      expect(mock.calls[0].params.relay_timeout_ms).toBeGreaterThan(22_000);
+    });
+
+    it('says to update an addon that has no mouse support', async () => {
+      mock.mockError(new GodotCommandError('UNKNOWN_COMMAND', 'Unknown command: mouse_input'));
+      const args = input.schema.parse({ action: 'mouse_click', x: 1, y: 2 });
+      await expect(input.execute(args, createToolContext(mock))).rejects.toThrow('too old for mouse input');
     });
   });
 

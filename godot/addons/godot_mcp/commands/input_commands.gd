@@ -33,6 +33,7 @@ func get_commands() -> Dictionary:
 		"get_input_map": get_input_map,
 		"execute_input_sequence": execute_input_sequence,
 		"type_text": type_text,
+		"mouse_input": mouse_input,
 	}
 
 
@@ -263,6 +264,20 @@ func _on_sequence_capture(requested_ms: int, actual_ms: int, ok: bool, image_bas
 		"height": height,
 		"error": error,
 	})
+
+
+# Click, move, scroll or drag at a viewport coordinate (game_bridge/mouse_input.gd).
+func mouse_input(params: Dictionary) -> Dictionary:
+	if not EditorInterface.is_playing_scene():
+		return _error("NOT_RUNNING", "No game is currently running")
+	var debugger_plugin = _plugin.get_debugger_plugin() if _plugin else null
+	if debugger_plugin == null:
+		return _error("NO_SESSION", "No active debug session")
+	var op_start := Time.get_ticks_msec()
+	var timeout := _pushed_budget(params, INPUT_TIMEOUT + READY_TIMEOUT)
+	if not await _await_bridge_ready(debugger_plugin, op_start, timeout):
+		return _error("BRIDGE_NOT_READY", _BRIDGE_NOT_READY_MSG)
+	return await _ask_game("mouse", params, timeout - (Time.get_ticks_msec() - op_start) / 1000.0)
 
 
 func type_text(params: Dictionary) -> Dictionary:

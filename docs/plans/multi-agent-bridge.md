@@ -77,9 +77,9 @@ still read editor state, and gets in after a stop or an expiry.
 
 ## Step 4: one editor per worktree (deferred)
 
-The only route to parallel playtests. Needs a per-launch port
-(satelliteoflove/godot-mcp#418) and a way for the server to find the editor for
-its workspace. Each editor costs memory, so decide after using steps 1-3.
+The only route to parallel playtests. The per-launch port is in
+(from satelliteoflove/godot-mcp#418); still needed is a way for the server to
+find the editor for its workspace. Each editor costs memory, so decide after using steps 1-3.
 
 ## Not planned: several clients at once in the addon
 

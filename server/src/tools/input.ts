@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { defineTool } from '../core/define-tool.js';
 import { deriveTimeouts, INPUT_BUDGET_CAP_MS } from '../connection/timeouts.js';
 import { staleAdvisory, type ProjectStaleness } from '../utils/project-staleness.js';
-import type { AnyToolDefinition, ToolResult } from '../core/types.js';
+import { GodotCommandError } from '../utils/errors.js';
+import type { AnyToolDefinition, ToolContext, ToolResult } from '../core/types.js';
 
 const TimingFields = {
   start_ms: z.number().int().min(0).optional().default(0).describe('When to start the input (milliseconds from sequence start)'),
@@ -119,8 +120,8 @@ const LookEntrySchema = z.strictObject({
       'as a physical mouse would. duration_ms 0 (default) snaps the whole delta in one event; ' +
       'duration_ms >= 16 distributes it as a smooth multi-event sweep (~16ms/chunk = 60Hz, up to ' +
       '256 sub-events) summing to the delta within float32 precision; a shorter non-zero duration ' +
-      'collapses to a single snap. This is RELATIVE motion, never cursor positioning (absolute mouse coordinates remain ' +
-      'unsupported — see docs/design/mouse-input-spike.md). The game owns Input.mouse_mode (set ' +
+      'collapses to a single snap. This is RELATIVE motion, never cursor positioning (for that, use the mouse_* ' +
+      'actions). The game owns Input.mouse_mode (set ' +
       'MOUSE_MODE_CAPTURED via godot_exec for capture-gated cameras).'
     ),
   ...TimingFields,
@@ -210,6 +211,20 @@ export function inputSkewWarning(
   return undefined;
 }
 
+const MouseX = z.number().describe('X in viewport pixels, as in Control global positions. A position read off a screenshot must be scaled: screenshots are usually narrower than the viewport, whose size every mouse action reports.');
+const MouseY = z.number().describe('Y in viewport pixels.');
+const MouseButton = z.enum(['left', 'right', 'middle']).optional().default('left').describe('Mouse button (default left)');
+const MovePointer = z
+  .boolean()
+  .optional()
+  .default(false)
+  .describe(
+    'Also move the real mouse pointer (default false). Needed only for game code that POLLS the cursor ' +
+    '(get_mouse_position / get_global_mouse_position); UI controls and event.position work without it. ' +
+    'It takes the pointer away from the person using this computer, so set it only when the result says ' +
+    'the polled position did not match and the game reads it.'
+  );
+
 const InputSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('get_map').describe('List available input actions from the project Input Map'),
@@ -297,9 +312,82 @@ const InputSchema = z.discriminatedUnion('action', [
       .default(false)
       .describe('Press Enter after typing to submit (for LineEdit text_submitted)'),
   }),
+  z.object({
+    action: z.literal('mouse_click').describe('Click at a viewport position. The game must not be frozen.'),
+    x: MouseX,
+    y: MouseY,
+    button: MouseButton,
+    move_pointer: MovePointer,
+  }),
+  z.object({
+    action: z.literal('mouse_move').describe('Move the mouse to a viewport position without clicking, for hover states and tooltips.'),
+    x: MouseX,
+    y: MouseY,
+    move_pointer: MovePointer,
+  }),
+  z.object({
+    action: z.literal('mouse_scroll').describe('Turn the wheel at a viewport position.'),
+    x: MouseX,
+    y: MouseY,
+    direction: z.enum(['up', 'down']).optional().default('down').describe('Wheel direction (default down)'),
+    clicks: z.number().int().min(1).max(32).optional().default(1).describe('Wheel notches (default 1)'),
+    move_pointer: MovePointer,
+  }),
+  z.object({
+    action: z.literal('mouse_drag').describe('Press at (x, y), move to (to_x, to_y) with the button held, and release there.'),
+    x: MouseX,
+    y: MouseY,
+    to_x: z.number().describe('X where the button is released, in viewport pixels'),
+    to_y: z.number().describe('Y where the button is released, in viewport pixels'),
+    button: MouseButton,
+    duration_ms: z.number().int().min(0).max(10_000).optional().default(200).describe('How long the drag takes (default 200)'),
+    steps: z.number().int().min(1).max(120).optional().default(10).describe('Motion events along the way (default 10)'),
+    move_pointer: MovePointer,
+  }),
 ]);
 
 type InputArgs = z.infer<typeof InputSchema>;
+type MouseArgs = Extract<InputArgs, { action: `mouse_${string}` }>;
+
+function describeMouse(args: MouseArgs): string {
+  const at = `(${args.x}, ${args.y})`;
+  switch (args.action) {
+    case 'mouse_click':
+      return `Clicked ${args.button} at ${at}`;
+    case 'mouse_move':
+      return `Moved the mouse to ${at}`;
+    case 'mouse_scroll':
+      return `Scrolled ${args.direction} ${args.clicks} at ${at}`;
+    case 'mouse_drag':
+      return `Dragged ${args.button} from ${at} to (${args.to_x}, ${args.to_y})`;
+  }
+}
+
+async function runMouse(args: MouseArgs, godot: ToolContext['godot']): Promise<string> {
+  const { action, ...params } = args;
+  // A drag shows the game one step per frame, so allow for a slow frame rate.
+  const budget = args.action === 'mouse_drag' ? args.duration_ms + args.steps * 100 : 1000;
+  const t = deriveTimeouts(budget, { readyWait: true });
+  let result: { polled_position: [number, number]; polled_matches: boolean; viewport_size: [number, number] };
+  try {
+    result = await godot.sendCommand(
+      'mouse_input',
+      { kind: action.replace('mouse_', ''), ...params, relay_timeout_ms: t.relayMs },
+      { timeoutMs: t.serverMs }
+    );
+  } catch (error) {
+    if (error instanceof GodotCommandError && error.code === 'UNKNOWN_COMMAND') {
+      throw new Error('The addon in this project is too old for mouse input. Update the godot-mcp addon and restart the Godot editor.');
+    }
+    throw error;
+  }
+  const done = `${describeMouse(args)} (viewport ${result.viewport_size.join('x')}).`;
+  if (result.polled_matches) return done;
+  const polled = result.polled_position.map((v) => Math.round(v)).join(', ');
+  return args.move_pointer
+    ? `${done} WARNING: the game's polled cursor reads (${polled}) instead: the pointer was moved by someone else or could not be moved.`
+    : `${done} The game's polled cursor still reads (${polled}), the real pointer. If the game reads it and did not react, repeat with move_pointer: true.`;
+}
 
 interface InputMapAction {
   name: string;
@@ -310,7 +398,7 @@ export const input = defineTool({
   name: 'godot_input',
   annotations: { title: 'Input Injection', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   description:
-    'Inject input into a running Godot game for testing: named actions (with analog strength), joypad buttons, analog axes, stick vectors, raw keyboard keys (with modifier combos), and relative mouse-look. Use get_map to discover available input actions and their bindings, sequence to execute inputs with precise timing (optionally with an effect probe that proves the inputs changed game state), or type_text to type into UI elements. Note: relative mouse-look is supported (look: [dx, dy], for FPS-camera _input handlers); absolute cursor positioning is not (see docs/design/mouse-input-spike.md).',
+    'Inject input into a running Godot game for testing: named actions (with analog strength), joypad buttons, analog axes, stick vectors, raw keyboard keys (with modifier combos), relative mouse-look, and mouse clicks, moves, scrolls and drags at a viewport position. Use get_map to discover available input actions and their bindings, sequence to execute inputs with precise timing (optionally with an effect probe that proves the inputs changed game state), type_text to type into UI elements, or mouse_click / mouse_move / mouse_scroll / mouse_drag to use the mouse.',
   schema: InputSchema,
   async execute(args: InputArgs, { godot }) {
     switch (args.action) {
@@ -490,6 +578,12 @@ export const input = defineTool({
         const submitMsg = result.submitted ? ' and submitted' : '';
         return `Typed ${result.chars_typed} character(s)${submitMsg}`;
       }
+
+      case 'mouse_click':
+      case 'mouse_move':
+      case 'mouse_scroll':
+      case 'mouse_drag':
+        return runMouse(args, godot);
     }
   },
 });
