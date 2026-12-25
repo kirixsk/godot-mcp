@@ -11,6 +11,7 @@ func get_commands() -> Dictionary:
 		"run_project": run_project,
 		"stop_project": stop_project,
 		"get_log_messages": get_log_messages,
+		"get_game_output": get_game_output,
 		"get_stack_trace": get_stack_trace,
 	}
 
@@ -91,6 +92,10 @@ func run_project(params: Dictionary) -> Dictionary:
 func stop_project(_params: Dictionary) -> Dictionary:
 	EditorInterface.stop_playing_scene()
 	return _success({})
+
+
+func get_game_output(params: Dictionary) -> Dictionary:
+	return await _ask_game("get_game_output", params, 15.0)  # a loading game answers late
 
 
 func get_log_messages(params: Dictionary) -> Dictionary:

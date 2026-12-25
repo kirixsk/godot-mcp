@@ -5,6 +5,7 @@ const DEFAULT_MAX_WIDTH := 1024
 const Onscreen := preload("onscreen.gd")
 const MeshValidator := preload("mesh_validator.gd")
 const SpatialQuery := preload("spatial_query.gd")
+const MouseInput := preload("mouse_input.gd")
 
 # Cap on frames waited for the main scene to appear before announcing ready
 # anyway. The scene is normally added within a frame or two of the bridge
@@ -15,6 +16,7 @@ const READY_SCENE_WAIT_FRAMES := 600
 var _logger: _MCPGameLogger
 var _profiler: MCPFrameProfiler
 var _sampler: MCPRuntimeStateSampler
+var _mouse := MouseInput.new()
 
 # Set once the bridge has told the editor the game is ready to drive. Guards the
 # announcement against firing twice and lets the headless test observe it.
@@ -108,6 +110,7 @@ func _emit_bridge_ready(scene_path: String) -> void:
 func _process(delta: float) -> void:
 	_game_time_process(delta)
 	_sequence_process(delta)
+	_mouse.process()
 	_mesh_sniff_process()
 
 
@@ -201,7 +204,7 @@ func _live_path(node: Node) -> String:
 # none of them is active (the frozen monitor must run every frame, so the old
 # "disable after the sequence" shortcut no longer applies unconditionally).
 func _update_processing() -> void:
-	set_process(_sequence_running or _frozen or _step_active)
+	set_process(_sequence_running or _frozen or _step_active or _mouse.is_active())
 
 
 func _sequence_process(delta: float) -> void:
@@ -413,6 +416,7 @@ var _held_keys: Dictionary = {}
 # interrupted sequence. A release here is a guaranteed cleanup, never a queued
 # step that a clear could drop. Safe to call when nothing is held.
 func _release_held_actions() -> void:
+	_mouse.cancel()
 	if _held_actions.is_empty() and _held_joy_buttons.is_empty() and _active_axes.is_empty() and _held_keys.is_empty():
 		return
 	for action in _held_actions.keys():
@@ -466,6 +470,12 @@ func _on_debugger_message(message: String, data: Array) -> bool:
 			return true
 		"type_text":
 			_handle_type_text(data)
+			return true
+		"mouse":
+			_handle_mouse(data)
+			return true
+		"get_game_output":
+			_handle_get_game_output(data)
 			return true
 		"get_profiler_data":
 			_handle_get_profiler_data()
@@ -1365,6 +1375,22 @@ class _MCPGameLogger extends Logger:
 	func get_dropped() -> int:
 		return _dropped
 
+	# Lines newer than `since` (a cursor from an earlier read; 0 = everything
+	# still buffered). Reading removes nothing, so readers cannot rob each other.
+	func read_since(since: int) -> Dictionary:
+		_mutex.lock()
+		var lines := _output.duplicate()
+		var first := _dropped
+		_mutex.unlock()
+		var cursor := first + lines.size()
+		# A cursor from an earlier run of the game can lie past the end.
+		var from := since if since <= cursor else 0
+		return {
+			"lines": lines.slice(clampi(from - first, 0, lines.size())),
+			"lost": maxi(first - from, 0),
+			"cursor": cursor,
+		}
+
 
 # Builtin ui_* actions worth listing: the ones an agent can inject for menu
 # navigation. Keep in sync with INJECTABLE_UI_ACTIONS in input_commands.gd so
@@ -1501,6 +1527,38 @@ func _handle_execute_input_sequence(data: Array) -> void:
 	_sequence_start_time = Time.get_ticks_msec()
 	_sequence_running = true
 	_update_processing()
+
+
+func _handle_mouse(data: Array) -> void:
+	if _frozen and not _step_active:
+		_send_mouse_result({"error": "The game is frozen, so it would not react to the mouse. Call godot_game_time thaw first."})
+		return
+	_mouse.start(data[0], get_viewport(), _send_mouse_result)
+	_update_processing()
+
+
+func _send_mouse_result(result: Dictionary) -> void:
+	EngineDebugger.send_message("godot_mcp:game_response", ["mouse", result])
+	_update_processing()
+
+
+# What the running game printed, with the errors its own process raised. The
+# editor's log readers cannot see it: the game is a separate process.
+func _handle_get_game_output(data: Array) -> void:
+	var params: Dictionary = data[0]
+	var read := _logger.read_since(int(params.get("since", 0)))
+	var contains := str(params.get("contains", ""))
+	var lines: Array[String] = []
+	for line: String in read["lines"]:
+		if contains.is_empty() or line.containsn(contains):
+			lines.append(line.trim_suffix("\n"))
+	var limit := int(params.get("limit", 100))
+	EngineDebugger.send_message("godot_mcp:game_response", ["get_game_output", {
+		"cursor": read["cursor"],
+		"lost": read["lost"],
+		"match_count": lines.size(),
+		"lines": lines.slice(maxi(lines.size() - limit, 0)),
+	}])
 
 
 func _handle_type_text(data: Array) -> void:
@@ -2557,7 +2615,7 @@ func _handle_exec_run(data: Array) -> void:
 		var detail := "; ".join(PackedStringArray(_exec_logger_delta(mark)))
 		var msg := "exec compile error"
 		if detail.is_empty():
-			msg += " (parser text not captured; check the game console, e.g. minimal-godot-mcp get_console_output)"
+			msg += " (parser text not captured; check godot_editor_read get_game_output)"
 		else:
 			msg += ": " + detail
 		_send_exec_response("exec_run", {"error": msg}, params)

@@ -21,7 +21,7 @@ const MAX_LABEL_LENGTH := 100
 ## listed here, so forgetting one is safe.
 const OPEN_COMMANDS: Array[String] = [
 	"mcp_handshake", "heartbeat",
-	"get_editor_state", "get_selected_nodes", "get_log_messages", "get_stack_trace",
+	"get_editor_state", "get_selected_nodes", "get_log_messages", "get_game_output", "get_stack_trace",
 	"capture_editor_screenshot",
 	"get_project_info", "get_project_settings", "get_project_staleness",
 	"get_scene_tree", "get_node_properties", "get_resource_info",
