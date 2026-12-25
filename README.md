@@ -17,6 +17,10 @@ A fork of [satelliteoflove/godot-mcp](https://github.com/satelliteoflove/godot-m
 - **Agents take turns.** A server connects only while a tool needs the editor, so an idle session no longer locks the others out.
 - **Playtests are protected.** While one agent runs a game, others can't stop or steer it. They can still read editor and project data.
 - **Wrong checkouts are flagged.** An agent is warned when the open editor runs a different git worktree or project from its own.
+- **Agents can use the mouse.** `godot_input` can click, move, scroll and drag at a viewport position. It moves your real pointer only when asked to.
+- **Agents can read the game's output.** `godot_editor_read get_game_output` returns what the running game printed.
+
+It also includes work from other forks: a port per editor launch (@eyeree), startup and Godot 4.8 fixes (@VKTR-B), `--force` reinstalls (@AverageDrafter), and the approach to mouse input (@Gread).
 
 It isn't published to npm, so the `npx` commands below install the original. To use the fork, build it and install its addon with the Godot editor closed:
 
@@ -136,7 +140,7 @@ Curious about connection lifecycles, the single-client policy, or how frozen-tim
 
 ## Works well with minimal-godot-mcp
 
-[minimal-godot-mcp](https://github.com/ryanmazzolini/minimal-godot-mcp) by [@ryanmazzolini](https://github.com/ryanmazzolini) covers exactly what this server doesn't: LSP diagnostics for fast static GDScript checking, and the running game's console output over DAP. This server covers everything that needs an editor bridge. No overlap, no conflict — run both, and your agent gets static analysis and the game console alongside full editor and runtime control.
+[minimal-godot-mcp](https://github.com/ryanmazzolini/minimal-godot-mcp) by [@ryanmazzolini](https://github.com/ryanmazzolini) covers exactly what this server doesn't: LSP diagnostics for fast static GDScript checking, and the running game's console output over DAP (this fork can also read what the game printed). This server covers everything that needs an editor bridge. No conflict — run both, and your agent gets static analysis and the game console alongside full editor and runtime control.
 
 One caveat: a Godot editor serves a single godot-mcp client at a time. Extra clients (a subagent inheriting your MCP config, say) wait their turn rather than hijacking your session — details in [Troubleshooting](docs/troubleshooting.md#one-client-at-a-time).
 

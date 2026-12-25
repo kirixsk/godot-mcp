@@ -1,5 +1,10 @@
 # Mouse Input Support — Research Spike & Decision
 
+> **This fork decided differently (2026-12).** `godot_input` has `mouse_click`, `mouse_move`,
+> `mouse_scroll` and `mouse_drag`. They inject events, and report when the polled cursor does
+> not match, so the partial case is no longer silent. Moving the real pointer is a separate
+> opt-in, `move_pointer`. The findings below still hold and explain that design.
+
 **Status: DECIDED — godot-mcp will _not_ add comprehensive mouse/coordinate input.**
 **Date: 2026-06-01.  Supersedes the goal of issue #228.**
 

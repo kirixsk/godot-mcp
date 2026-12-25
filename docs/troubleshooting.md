@@ -59,14 +59,20 @@ The MCP panel shows both the addon version and (when connected) the server versi
 npx @satelliteoflove/godot-mcp --install-addon /path/to/your/godot/project
 ```
 
-Add `--force` if you intentionally need to downgrade. Restart the Godot editor afterwards.
+Add `--force` if you intentionally need to downgrade, or to reinstall a build that has the same version number (common when working on a fork). Restart the Godot editor afterwards.
 
 ## Where errors show up
 
 Two different processes produce errors, and they surface in two different places:
 
 - **Editor-side errors** — `@tool` script failures, import errors, addon errors, failures from scene/resource edits — come from `godot_editor_read` with the `get_log_messages` action. This is the "did my change break the editor?" channel.
-- **Running game console output** (including `print()` and stderr) is intentionally not duplicated here — [minimal-godot-mcp](https://github.com/ryanmazzolini/minimal-godot-mcp) provides it over DAP. Runtime *state* (positions, velocities, custom data) is `godot_runtime_state` territory.
+- **Running game console output** (including `print()` and stderr) comes from `godot_editor_read` with the `get_game_output` action while the game runs. The game keeps its last 1000 lines; pass the returned cursor as `since` to read only what is new. Runtime *state* (positions, velocities, custom data) is `godot_runtime_state` territory.
+
+## A mouse click does nothing
+
+The `mouse_click`, `mouse_move`, `mouse_scroll` and `mouse_drag` actions of `godot_input` send events to the game. That is enough for UI controls and for code that reads `event.position`. Code that asks for the cursor position (`get_mouse_position()`, `get_global_mouse_position()`) gets the real pointer, which events don't move. The result says when the two differ; repeat the call with `move_pointer: true` to move the real pointer too. That takes it away from whoever is using the computer, so it is off by default.
+
+Positions are in viewport pixels, and screenshots are usually narrower than the viewport. Scale a position you read off a screenshot: every mouse action reports the viewport size.
 
 ## 3D geometry is missing, but nothing errors
 

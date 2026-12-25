@@ -11,7 +11,7 @@ Editor control, debugging, and screenshot tools
 
 ## godot_editor_read
 
-Observe the editor and running game: get editor state (open scene, play state, camera, viewport), read the current node selection, pull editor log messages (with an incremental cursor) and stack traces, and capture lossless PNG screenshots of the running game or an editor viewport. Reach for it to check what the editor sees before and after a change; screenshot_game needs a running game, while every other action works in the bare editor. It changes nothing - to select nodes, run/stop/restart, or move the 2D viewport use godot_editor_edit; errors from the running game (not the editor process) come via minimal-godot-mcp's get_console_output when that companion server is installed.
+Observe the editor and running game: get editor state (open scene, play state, camera, viewport), read the current node selection, pull editor log messages (with an incremental cursor) and stack traces, read what the running game printed, and capture lossless PNG screenshots of the running game or an editor viewport. Reach for it to check what the editor sees before and after a change; screenshot_game and get_game_output need a running game, while every other action works in the bare editor. It changes nothing - to select nodes, run/stop/restart, or move the 2D viewport use godot_editor_edit.
 
 ### Actions
 
@@ -29,7 +29,7 @@ Get the currently selected nodes
 
 #### `get_log_messages`
 
-Get errors and warnings from the EDITOR process - @tool script runtime errors, import failures, addon errors, and failures from editor-side operations (scene/resource edits, reloads). This is the feedback channel for editor-side changes: run it after a mutation to confirm it did not break the editor. It does NOT include errors from the running game - for those, use minimal-godot-mcp's get_console_output (game console via DAP). Filter by severity (errors-only = "did my change break the editor?") and use `since`/`cursor` to read only what is new; every response returns the current `cursor`, even when empty. Entries raised at the same place from the same call site are grouped (count, seq range, distinct messages), so one root cause and its repeated downstream errors read as a short list in order of first appearance; the addon's own stack frames are dropped and the MCP command that triggered an entry is given as `via`.
+Get errors and warnings from the EDITOR process - @tool script runtime errors, import failures, addon errors, and failures from editor-side operations (scene/resource edits, reloads). This is the feedback channel for editor-side changes: run it after a mutation to confirm it did not break the editor. It does NOT include the running game - for its output and errors, use get_game_output. Filter by severity (errors-only = "did my change break the editor?") and use `since`/`cursor` to read only what is new; every response returns the current `cursor`, even when empty. Entries raised at the same place from the same call site are grouped (count, seq range, distinct messages), so one root cause and its repeated downstream errors read as a short list in order of first appearance; the addon's own stack frames are dropped and the MCP command that triggered an entry is given as `via`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -38,6 +38,16 @@ Get errors and warnings from the EDITOR process - @tool script runtime errors, i
 | `severity` | `all`, `error`, `warning` | No | Filter by severity: "error" drops warnings (the "did anything actually break?" check), "warning" returns only warnings, "all" (default) returns both. |
 | `since` | integer | No | Return only messages newer than this cursor. Pass back the `cursor` from a prior response to see just what is new since then - the incremental check that avoids re-reading the whole buffer (0/omitted = from the beginning). |
 | `raw` | boolean | No | Return every entry exactly as captured, ungrouped and with full stack frames (default false). |
+
+#### `get_game_output`
+
+Get what the RUNNING GAME printed (print, push_error and so on, C# included) and the errors it raised, newest last. The game keeps its last 1000 lines. Reading removes nothing: pass `since` to see only what is new. Requires a running game.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `limit` | integer | No | Maximum number of lines to return, newest kept (default: 100) |
+| `since` | integer | No | Return only lines after this cursor, taken from an earlier response of the same game run |
+| `contains` | string | No | Return only lines containing this text (case-insensitive), e.g. "[ERROR]" |
 
 #### `get_stack_trace`
 
@@ -85,7 +95,7 @@ Capture a lossless PNG of an editor viewport. Same context cost as screenshot_ga
 }
 ```
 
-*3 more actions available: `get_stack_trace`, `screenshot_game`, `screenshot_editor`*
+*4 more actions available: `get_game_output`, `get_stack_trace`, `screenshot_game`, `screenshot_editor`*
 
 ---
 

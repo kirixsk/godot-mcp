@@ -55,6 +55,23 @@ describe('editorRead tool', () => {
     });
   });
 
+  describe('get_game_output', () => {
+    it('returns the lines with a cursor and says what is missing', async () => {
+      mock.mockResponse({ cursor: 1200, lost: 200, match_count: 5, lines: ['a', 'b'] });
+      const result = await editorRead.execute({ action: 'get_game_output', limit: 2 }, createToolContext(mock));
+      expect(result).toBe(
+        '2 line(s) of game output (cursor 1200; 3 older lines not shown, raise limit to see them; 200 older lines no longer kept):\na\nb'
+      );
+      expect(mock.calls[0].params).toEqual({ limit: 2, since: 0, contains: '' });
+    });
+
+    it('returns the cursor even when nothing was printed', async () => {
+      mock.mockResponse({ cursor: 7, lost: 0, match_count: 0, lines: [] });
+      const result = await editorRead.execute({ action: 'get_game_output', since: 7 }, createToolContext(mock));
+      expect(result).toBe('No game output (cursor 7).');
+    });
+  });
+
   describe('get_log_messages', () => {
     it('returns the cursor even when empty, so a first check can start polling', async () => {
       const ctx = createToolContext(mock);
