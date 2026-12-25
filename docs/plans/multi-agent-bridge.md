@@ -17,11 +17,13 @@ them the last Godot call was a rejection.
 
 ## Repository rules
 
-- `main` mirrors `upstream/main`. Nothing is committed to it directly.
-- Each fix has its own branch, so it can become its own upstream pull request.
+- `main` is the version we run: upstream plus our improvements, and this plan.
+- The original is tracked as the `upstream` remote.
+- Each fix has its own branch, cut from `upstream/main`, so it can become its own
+  upstream pull request.
   Steps 2 and 3 are stacked on step 1.
-- `chainbound` combines the branches and holds this plan. It is the one we run.
-- When upstream accepts a fix, merge upstream and drop our copy.
+- Merge `upstream/main` into `main` regularly. When upstream accepts a fix, keep
+  its version.
 - No manual version bumps (release-please owns them). Conventional commits.
 
 ## Step 1: connect on demand (`feat/on-demand-connection`, server only)
@@ -89,5 +91,5 @@ overlapping commands could receive each other's results.
 1. Test each step with fake bridges, then a real editor on a spare project and
    a spare port.
 2. Point the Claude and Codex configs at `server/dist/cli.js` in this checkout.
-3. Install the addon from this checkout into Chainbound, with the editor closed.
+3. Install the addon from this checkout into the Godot project, with the editor closed.
 4. Restart open agent sessions once: old servers still hold the bridge.
